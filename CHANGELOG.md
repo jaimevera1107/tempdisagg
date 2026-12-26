@@ -16,6 +16,10 @@ against R. Every major change increases the minor version by 0.1.
   the data; with values far below 1 they could pass unnoticed.
 
 ### Added
+- `tempdisagg.advanced`: `StateSpaceDisaggregator` (Kalman filter and smoother,
+  exact or noisy benchmarks), `BayesianDisaggregator` (hierarchical model,
+  coherent posterior trajectories), `RegularizedRegression` (ridge, lasso,
+  elastic net) and `KernelHybrid` (non-linear, coherent projection).
 - `SystemReconciler`: simultaneous reconciliation with hierarchies of several
   levels, crossed groupings, several totals, time-varying weights, linear
   inequalities and bounds (`SeriesLink`, `SeriesInequality`, `hierarchy_links`).

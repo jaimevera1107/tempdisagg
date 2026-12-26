@@ -306,6 +306,34 @@ Lisman (1967): the smoothest series compatible with the totals.
 **Uniform** distributes `y_l` evenly: `ŷ = C'(CC')⁻¹ y_l`, defined for `sum`
 and `average` only and never extrapolated.
 
+## 3b. Model-based alternatives (`tempdisagg.advanced`)
+
+None of these models is in the R package; each is validated against an
+independent reference in `tests/test_advanced.py`. Module docstrings give the
+full formulation.
+
+* **State space** (`StateSpaceDisaggregator`): local level or local linear trend,
+  regressors and irregular. The low-frequency values observe cumulators that are
+  part of the state; overlapping rows use separate cumulators, so weights,
+  intermediate benchmarks and known values are exact. Benchmarks can be exact or
+  noisy (`benchmark_variance`). Initial effects and coefficients are diffuse. With
+  no irregular component the local level is Fernández.
+* **Bayes** (`BayesianDisaggregator`): AR(1) residuals, coefficients shrunk by a
+  common unknown scale, exact or noisy benchmarks. The hyperparameters are
+  integrated on a grid and draws are independent, so there is no chain to
+  diagnose; `diagnostics()` reports the mass on the edges of the grid. With exact
+  benchmarks every trajectory is coherent.
+* **Regularisation** (`RegularizedRegression`): ridge, lasso or elastic net on the
+  aggregated design, usable with more indicators than benchmarks. The lasso path
+  is computed exactly. A vanishing penalty gives Chow-Lin.
+* **Kernel hybrid** (`KernelHybrid`): non-linear function of the indicators trained
+  on the aggregate loss, plus the coherent distribution of the residual. It
+  reverts to the mean outside the training range: do not use it to extrapolate
+  trends.
+
+Penalties, kernel widths and `rho` are chosen by rolling origin; nothing dated
+after an origin, standardisation included, enters its prediction.
+
 ## 4. Non-negative reconciliation
 
 *Separable case* — see below. *General case* (overlapping constraint rows,

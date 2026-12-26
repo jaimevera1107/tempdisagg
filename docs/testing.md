@@ -24,6 +24,7 @@ TEMPDISAGG_REQUIRE_R_REFERENCE=1 pytest tests/test_r_parity.py
 | `test_diagnostics.py` | conformity against manual computations; revision analysis equals manual refits per vintage, extrapolation mode, retropolation exclusion; ρ profile plot; BI-ratio padding targets |
 | `test_system_reconciliation.py` | reconciliation keeps the rows of every fit (weights, known values, intermediate benchmarks, completed periods); optimum = dense null-space solution; redundancy, contradictions and residuals by row |
 | `test_inequalities.py` | quadratic programme = enumeration of active sets (40 random problems) and SLSQP; units; infeasible bounds; multilevel and crossed hierarchies; composite case (weights + intermediate benchmark + known value + total + bounds); joint ratios |
+| `test_advanced.py` | smoother, standard errors and likelihood = dense Gaussian conditioning; filter uses only past data; Bayes = conjugate formulas and marginal likelihood, coverage; lasso optimality; selection without leakage; kernel dual = primal |
 | `test_reconciliation.py`, `test_splicing.py`, `test_legacy.py` | utilities and backward compatibility |
 
 **Randomised contract.** `test_random_inputs_respect_the_contract` draws random

@@ -165,6 +165,18 @@ out.constraints            # every constraint: bounds, residual, retained/redund
 out.adjustment_summary()   # size and distribution of the adjustments per series
 ```
 
+## Model-based alternatives
+
+```python
+from tempdisagg.advanced import (BayesianDisaggregator, KernelHybrid,
+                                 RegularizedRegression, StateSpaceDisaggregator)
+
+StateSpaceDisaggregator(trend="level", benchmark_variance=0.0).fit(y_annual, X).interval(0.95)
+BayesianDisaggregator(n_draws=2000, seed=1).fit(y_annual, X).diagnostics()
+RegularizedRegression(l1_ratio=1.0).fit(y_annual, many_indicators).selected
+KernelHybrid().fit(y_annual, X).selection_summary()
+```
+
 ## Two levels of use
 
 ```python

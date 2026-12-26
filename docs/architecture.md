@@ -30,6 +30,10 @@ tempdisagg/
 │   ├── non_negative.py     exact non-negative projection (separable and general)
 │   ├── system.py           links, hierarchies, inequalities and bounds, simultaneously
 │   └── cross_section.py    one high-frequency total (Di Fonzo-Marini)
+├── advanced/
+│   ├── state_space.py      structural model: Kalman filter and smoother
+│   ├── bayes.py            hierarchical Gaussian model, coherent posterior paths
+│   └── regularized.py      ridge, lasso, elastic net and kernel hybrid
 ├── evaluation/
 │   ├── backtest.py         rolling one-step-ahead backtest
 │   ├── revisions.py        real-time revision analysis over vintages
