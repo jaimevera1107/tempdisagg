@@ -129,7 +129,7 @@ class _PenalizedModel:
 
     def fit(
         self, y_low: pd.Series, indicators: pd.Series | pd.DataFrame,
-        constraints: Sequence[LinearConstraint] = (),
+        high_freq: str | None = None, constraints: Sequence[LinearConstraint] = (),
         aggregation_weights: pd.Series | None = None,
     ) -> PenalizedResult:
         """Select the hyperparameters, estimate and disaggregate.
@@ -140,6 +140,9 @@ class _PenalizedModel:
             Low-frequency targets (PeriodIndex).
         indicators : pd.Series or pd.DataFrame
             High-frequency predictors.
+        high_freq : str, optional
+            Ignored (the indicators give the frequency); it keeps the signature
+            of ``TemporalDisaggregator.fit``, so the model works in ``backtest``.
         constraints, aggregation_weights : optional
             As in ``TemporalDisaggregator.fit``. Additional constraints require
             fixed hyperparameters.

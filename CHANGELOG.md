@@ -16,6 +16,14 @@ against R. Every major change increases the minor version by 0.1.
   the data; with values far below 1 they could pass unnoticed.
 
 ### Added
+- `interpolation` method: linear, monotone or cubic curve through the targets
+  with an aggregation correction, for stocks and flows without indicators.
+- `DisaggregationData.aggregation_table()`: every cell of the aggregation matrix
+  with its target, period, weight and origin.
+- `VintageSeries` and `real_time_evaluation`: estimates with the data published by
+  each date; revisions split into revised inputs and new observations.
+- `parametric_bootstrap` (prediction error with ρ re-estimated), `reconcile_draws`
+  (uncertainty after reconciliation) and `SelectionRule`.
 - `tempdisagg.advanced`: `StateSpaceDisaggregator` (Kalman filter and smoother,
   exact or noisy benchmarks), `BayesianDisaggregator` (hierarchical model,
   coherent posterior trajectories), `RegularizedRegression` (ridge, lasso,

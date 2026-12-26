@@ -153,6 +153,7 @@ wide; that is the honest width, not a bug.
 | OLS | white noise | residuals show no autocorrelation | `ols` |
 | Denton / Denton–Cholette | none (movement preservation) | one indicator, no regression wanted | `denton`, `denton-cholette` |
 | Uniform | none | no indicator at all | `uniform` |
+| Interpolation | none | no indicator; stocks or a smooth path | `interpolation` |
 | Dynamic Chow–Lin | lagged dependent variable | experimental | `dynamic-maxlog` |
 | Proietti ADL(1,1) | lagged dependent variable and lagged indicators; nests Chow–Lin | experimental; test Chow–Lin with `common_factor_test` | `proietti-maxlog` |
 
@@ -168,6 +169,13 @@ make_method("fernandez", include_intercept=False)  # Fernandez(include_intercept
 td.TemporalDisaggregator("chow-lin-fixed", fixed_rho=0.5)
 td.TemporalDisaggregator("denton-cholette", criterion="additive", h=2)
 ```
+
+`tempdisagg.advanced` adds four model-based alternatives with the same inputs
+(none is in the R package): `StateSpaceDisaggregator` (Kalman filter and
+smoother, exact or noisy benchmarks), `BayesianDisaggregator` (posterior paths
+that each meet the benchmarks), `RegularizedRegression` (many indicators) and
+`KernelHybrid` (non-linear indicator, coherent projection). They need more
+judgement than the classical methods; start from those.
 
 A setting that exists but has no effect in the chosen configuration (for
 example `fixed_rho` with `rho_method="maxlog"`) raises an
@@ -243,7 +251,17 @@ reconciled.values              # DataFrame; rows sum to the total, each column k
 non_negative = td.NonNegativeReconciler().reconcile(result)
 ```
 
-Both reconcilers refuse impossible requests rather than returning the
+```python
+# A hierarchy, a rule on one series and bounds, solved together.
+system = td.SystemReconciler().reconcile_results(
+    {"country": country, "north": north, "south": south},
+    links=td.hierarchy_links({"country": ["north", "south"]}),
+    lower=0,
+)
+system.constraints             # every row with its bounds, residual and status
+```
+
+The reconcilers refuse impossible requests rather than returning the
 closest thing: a negative benchmark cannot be met by a non-negative series,
 and a total whose annual sums differ from the series' benchmarks is
 rejected with the mismatch per year.
@@ -291,6 +309,9 @@ Other tools answer the remaining questions a producer of estimates asks
 | How much does the series change when a new benchmark arrives? | `td.revision_analysis(sales, candidates, n_vintages=8).summary()` |
 | Is ρ well identified? | `tempdisagg.plotting.plot_rho_profile(result)` |
 | Is the Chow–Lin restriction acceptable? | `td.common_factor_test(proietti_result)` |
+| What did the models say with the data published at the time? | `td.real_time_evaluation(target, candidates, origins)` with `td.VintageSeries` |
+| How uncertain is the estimate if ρ is estimated too? | `td.parametric_bootstrap(result).interval()` |
+| Which method should I keep? | `td.SelectionRule(["fernandez", "exports"]).select(report)` |
 | How should the target be extended beyond the last benchmark? | `padding=PaddingSettings(after=1, target_method="ratio")` |
 
 ## Validation against R
@@ -318,8 +339,7 @@ comparison locally too.
   benchmark are flagged in `to_frame()` and carry wider intervals.
 - It does not pick ρ silently: truncation, boundary solutions and flat
   likelihoods are reported in `result.rho` and as warnings.
-- It does not offer Bayesian or state-space disaggregation, nor seasonal
-  adjustment; combine it with other tools for that.
+- It does not adjust for seasonality; use adjusted indicators or another tool.
 
 ## Documentation
 

@@ -20,12 +20,21 @@ from tempdisagg.core.data import DataAligner, DisaggregationData
 from tempdisagg.estimation.rho import RhoOptimizerSettings
 from tempdisagg.evaluation import (
     BacktestResult,
+    BootstrapResult,
     Candidate,
     CommonFactorTest,
+    RealTimeCandidate,
+    RealTimeResult,
     RevisionResult,
+    Selection,
+    SelectionRule,
+    VintageSeries,
     backtest,
     common_factor_test,
     conformity,
+    parametric_bootstrap,
+    real_time_evaluation,
+    reconcile_draws,
     revision_analysis,
 )
 from tempdisagg.exceptions import (
@@ -55,6 +64,7 @@ from tempdisagg.methods import (
     Denton,
     DynamicChowLin,
     Fernandez,
+    Interpolation,
     Litterman,
     Proietti,
     Uniform,
@@ -80,6 +90,16 @@ from tempdisagg.results import DisaggregationResult
 from tempdisagg.splicing.series_splicer import SeriesSplicer, SplicingMethod, SplicingResult
 
 __all__ = [
+    "Interpolation",
+    "BootstrapResult",
+    "RealTimeCandidate",
+    "RealTimeResult",
+    "Selection",
+    "SelectionRule",
+    "VintageSeries",
+    "parametric_bootstrap",
+    "real_time_evaluation",
+    "reconcile_draws",
     "OLS",
     "ArtificialDataWarning",
     "BacktestResult",

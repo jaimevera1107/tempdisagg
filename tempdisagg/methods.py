@@ -34,6 +34,7 @@ Proietti               ADL(1,1): adds x_{t-1} b1 (experimental)       proietti-*
 OLS                    white-noise residuals                          ols
 Denton                 benchmarking of one indicator                  denton, denton-cholette
 Uniform                even split                                     uniform
+Interpolation          curve through the targets, then correction     interpolation (not in R)
 =====================  =============================================  ======================
 """
 
@@ -51,6 +52,12 @@ from tempdisagg.benchmarking.denton import (
     DentonCriterion,
     DentonVariant,
     UniformDistributor,
+)
+from tempdisagg.benchmarking.interpolation import (
+    InterpolationCorrection,
+    InterpolationCurve,
+    InterpolationEdge,
+    Interpolator,
 )
 from tempdisagg.covariance.structures import (
     ADLStructure,
@@ -427,6 +434,39 @@ class Uniform(_SpecMixin):
         return UniformDistributor()
 
 
+@dataclass(frozen=True)
+class Interpolation(_SpecMixin):
+    """Curve through the targets, corrected to match them. No indicator; not in R."""
+
+    curve: InterpolationCurve | str = field(
+        default=InterpolationCurve.LINEAR, metadata=_doc("'linear', 'pchip' or 'cubic'", "—"))
+    correction: InterpolationCorrection | str = field(
+        default=InterpolationCorrection.SMOOTH,
+        metadata=_doc("'smooth' (Denton) or 'uniform'; no effect on stocks", "—"))
+    edge: InterpolationEdge | str = field(
+        default=InterpolationEdge.LINEAR,
+        metadata=_doc("'linear' or 'hold' beyond the first and last points", "—"))
+
+    family: ClassVar[str] = "benchmarking"
+
+    def __post_init__(self) -> None:
+        try:
+            object.__setattr__(self, "curve", InterpolationCurve(self.curve))
+            object.__setattr__(self, "correction", InterpolationCorrection(self.correction))
+            object.__setattr__(self, "edge", InterpolationEdge(self.edge))
+        except ValueError as exc:
+            raise InputValidationError(str(exc)) from exc
+
+    @property
+    def name(self) -> str:
+        """Preset name (this method has no R equivalent)."""
+        return "interpolation"
+
+    def build(self) -> Disaggregator:
+        """Instantiate the interpolator."""
+        return Interpolator(self.curve, self.correction, self.edge)
+
+
 # ----------------------------------------------------------------------
 # Presets (R names), legacy aliases and factory
 # ----------------------------------------------------------------------
@@ -458,6 +498,7 @@ PRESETS: dict[str, MethodSpec] = {
     "denton-cholette": Denton(variant="cholette"),
     "denton": Denton(variant="original"),
     "uniform": Uniform(),
+    "interpolation": Interpolation(),
 }
 
 #: Names used by tempdisagg 0.2.x, mapped to presets.

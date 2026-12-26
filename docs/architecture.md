@@ -22,7 +22,8 @@ tempdisagg/
 │   ├── extension.py        interpolation and edge extension of series
 │   └── grid.py             GridBuilder: complete grid, padding, constraints
 ├── benchmarking/
-│   └── denton.py           Denton / Denton-Cholette (sparse KKT), uniform
+│   ├── denton.py           Denton / Denton-Cholette (sparse KKT), uniform
+│   └── interpolation.py    curve through the targets plus aggregation correction
 ├── methods.py              method specifications (configuration) and R presets
 ├── model.py                TemporalDisaggregator, disaggregate(), result assembly
 ├── results.py              DisaggregationResult and its statistics objects
@@ -38,6 +39,9 @@ tempdisagg/
 │   ├── backtest.py         rolling one-step-ahead backtest
 │   ├── revisions.py        real-time revision analysis over vintages
 │   ├── conformity.py       estimate vs indicator: correlations and volatility
+│   ├── vintages.py         dated vintages: real-time estimates, input revisions vs news
+│   ├── uncertainty.py      parametric bootstrap; draws through a reconciliation
+│   ├── selection.py        pre-specified selection rule
 │   └── specification.py    common-factor test (Proietti vs Chow-Lin)
 ├── ratios.py               ratio of totals via numerator and denominator
 ├── indicators.py           level_shift and impulse dummies

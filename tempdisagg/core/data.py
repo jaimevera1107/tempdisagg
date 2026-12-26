@@ -125,6 +125,27 @@ class DisaggregationData:
         """Whether at least one indicator column is available."""
         return self.indicators.shape[1] > 0
 
+    def aggregation_table(self) -> pd.DataFrame:
+        """Every non-zero cell of ``C`` with its meaning, one row per cell.
+
+        Columns: ``row`` (label of the target or constraint), ``kind``
+        (``target``, ``padding`` or ``constraint``), ``observed`` (False for
+        artificial targets), ``value`` (the target), ``period`` and its
+        ``position`` in the grid, ``weight``, and ``returned`` (False if the
+        period was only added to complete the grid).
+        """
+        rows, columns = np.nonzero(self.aggregation_matrix)
+        return pd.DataFrame({
+            "row": self.low_index[rows],
+            "kind": self.row_kind[rows],
+            "observed": ~self.artificial_low[rows],
+            "value": self.y_low[rows],
+            "period": self.high_index[columns],
+            "position": columns,
+            "weight": self.aggregation_matrix[rows, columns],
+            "returned": ~self.artificial_high[columns],
+        })
+
 
 # ----------------------------------------------------------------------
 # Validation helpers

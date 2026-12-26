@@ -223,6 +223,19 @@ admissible optima within `χ²₁(0.95)/2 ≈ 1.92` log-likelihood units of the 
 one (5 % in RSS for `minrss`), i.e. not distinguishable by a likelihood-ratio
 test.
 
+### 2.5b Uncertainty when ρ is estimated
+
+The standard errors of §2.7 are conditional on ρ. `parametric_bootstrap`
+simulates complete series from the fitted model, aggregates them, refits the
+same specification (ρ included) and records the error against the simulated
+truth. Intervals use studentised errors, so with a fixed ρ they equal the
+Student-t intervals. If the estimate of ρ is truncated at zero, most draws are
+too, and the bootstrap understates its variability. In a pilot
+(60 replications, 20 years of quarters, true residual AR(1) with ρ = 0.6) the
+95 % conditional interval of Litterman covered 81 % and the bootstrap 94 %; for
+Chow–Lin both were close to 95 %. `reconcile_draws` carries
+the draws of several series through a reconciliation.
+
 ### 2.6 Dynamic Chow-Lin (Santos Silva and Cardoso, 2001) — experimental
 
     y_t = ρ y_{t−1} + x_t' b + e_t,   e_t white noise.
@@ -305,6 +318,18 @@ Lisman (1967): the smoothest series compatible with the totals.
 
 **Uniform** distributes `y_l` evenly: `ŷ = C'(CC')⁻¹ y_l`, defined for `sum`
 and `average` only and never extrapolated.
+
+### 3a. Interpolation without indicators
+
+`interpolation` turns each target into a point: its level per sub-period at the
+centre of the periods it covers. A curve through the points (linear, monotone
+cubic or natural spline) gives a preliminary profile. Stocks (`first`, `last`)
+already match. For flows and averages the discrepancy is removed with additive
+Denton–Cholette on the profile (`correction="smooth"`) or by spreading it evenly
+(`"uniform"`). A straight line is recovered exactly under every rule.
+
+`result.data.aggregation_table()` lists every cell of `C`: target, kind of row,
+period, weight and whether the period was observed or added.
 
 ## 3b. Model-based alternatives (`tempdisagg.advanced`)
 
@@ -445,6 +470,19 @@ indicator of the next period, so the revision of the first (extrapolated)
 estimate is measured. On swisspharma, Denton revises least, Chow-Lin,
 Fernández and Litterman are intermediate and the dynamic models revise most,
 as in Quilis' Table 5.
+
+### Dated vintages
+
+`revision_analysis` cuts one final series. `real_time_evaluation` uses the
+figures published by each date (`VintageSeries`) and splits every revision with
+an intermediate fit: *inputs* (the earlier periods with their revised figures)
+and *news* (the periods published since). It also records the prediction of the
+aggregates that were unpublished at each origin, against their first and latest
+value. `VintageSeries.from_final` applies a publication lag to a final series;
+its results are flagged `pseudo=True`, since they contain no input revisions.
+
+`SelectionRule` fixes the choice before seeing the errors: the first candidate
+in order of preference whose metric is within a tolerance of the best.
 
 ## 5. Splicing
 

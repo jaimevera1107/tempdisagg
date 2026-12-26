@@ -64,6 +64,7 @@ intercept setting (asking for one is an error that says so).
 | `denton-cholette` | `Denton(variant="cholette")` |
 | `denton` | `Denton(variant="original")` |
 | `uniform` | `Uniform()` |
+| `interpolation` | `Interpolation(curve=..., correction=..., edge=...)` (not in R) |
 
 0.2.x names (`chow-lin-opt`, `litterman-opt`, ...) still resolve, with a
 `DeprecationWarning`.
@@ -73,6 +74,7 @@ intercept setting (asking for one is an error that says so).
 | Method | What it does without an indicator |
 |---|---|
 | `uniform` | splits each total evenly (no extrapolation) |
+| `interpolation` | curve through the targets (`linear`, `pchip`, `cubic`), corrected to add up; natural choice for stocks (`first`/`last`) |
 | `denton-cholette` | smoothest series meeting the totals (Boot–Feibes–Lisman; `h=1` changes, `h=2` curvature) |
 | `denton` | same with the original initial condition |
 | `chow-lin-*`, `litterman-*`, `fernandez` | regression on a constant (R: `y ~ 1`); needs `include_intercept=True` |

@@ -390,7 +390,8 @@ class SystemReconciler:
             return None
         proportional = self.criterion is AdjustmentCriterion.PROPORTIONAL
         return sparse.block_diag([
-            (b.preliminary if proportional else np.ones(b.preliminary.size)).reshape(-1, 1)
+            sparse.csr_matrix((b.preliminary if proportional
+                               else np.ones(b.preliminary.size)).reshape(-1, 1))
             for b in blocks], format="csr")
 
     # ------------------------------------------------------------------
