@@ -48,6 +48,8 @@ DEPENDENCE_TOLERANCE: float = 1e-10
 #: Tolerance of consistency and residual checks, relative to the size of the
 #: terms of each row (so it does not depend on the units of the data).
 CONSISTENCY_TOLERANCE: float = 1e-8
+#: Rounding allowance relative to the largest value of the system.
+ROUNDING_TOLERANCE: float = 1e-11
 #: Interior-point settings.
 MAX_ITERATIONS: int = 100
 INTERIOR_TOLERANCE: float = 1e-10
@@ -103,7 +105,9 @@ class ConstraintRows:
         size = abs(self.matrix) @ np.abs(y)
         for bound in (self.lower, self.upper):
             size = np.maximum(size, np.where(np.isfinite(bound), np.abs(bound), 0.0))
-        return CONSISTENCY_TOLERANCE * size
+        # Rows whose terms are all (nearly) zero are judged against the system.
+        overall = float(np.abs(y).max(initial=0.0))
+        return CONSISTENCY_TOLERANCE * size + ROUNDING_TOLERANCE * overall
 
 
 @dataclass(frozen=True)
@@ -287,11 +291,6 @@ def _scaled(matrix: sparse.spmatrix) -> tuple[sparse.csr_matrix, np.ndarray]:
 def _solve_kkt(hessian: sparse.spmatrix, a_matrix: sparse.spmatrix, gradient: np.ndarray,
                a_value: np.ndarray) -> np.ndarray:
     """Minimise ``1/2 x'Hx + gradient'x`` subject to ``A x = a_value``."""
-    return _solve_kkt_full(hessian, a_matrix, gradient, a_value)[: hessian.shape[0]]
-
-
-def _solve_kkt_full(hessian: sparse.spmatrix, a_matrix: sparse.spmatrix, gradient: np.ndarray,
-                    a_value: np.ndarray) -> np.ndarray:
     kkt = sparse.bmat([[hessian, a_matrix.T],
                        [a_matrix, sparse.csr_matrix((a_matrix.shape[0],) * 2)]], format="csc")
     rhs = np.concatenate([-gradient, a_value])
@@ -300,7 +299,8 @@ def _solve_kkt_full(hessian: sparse.spmatrix, a_matrix: sparse.spmatrix, gradien
     except RuntimeError as exc:
         raise NumericalError("The adjustment system is singular.") from exc
     solution = factor.solve(rhs)
-    return np.asarray(solution + factor.solve(rhs - kkt @ solution))
+    refined = solution + factor.solve(rhs - kkt @ solution)
+    return np.asarray(refined[: hessian.shape[0]])
 
 
 # ----------------------------------------------------------------------
@@ -418,16 +418,18 @@ def _polish(hessian: sparse.spmatrix, a_matrix: sparse.csr_matrix, a_value: np.n
         [""] * (a_value.size + index.size))
     try:
         keep = independent_equalities(stacked)
-        solution = _solve_kkt_full(hessian, stacked.matrix[keep], np.zeros(x.size),
-                                   stacked.lower[keep])
+        candidate = _solve_kkt(hessian, stacked.matrix[keep], np.zeros(x.size),
+                               stacked.lower[keep])
     except (InfeasibleConstraintError, NumericalError):
         return x, active
-    candidate = solution[: x.size]
-    multipliers = np.zeros(keep.size)
-    multipliers[keep] = solution[x.size:]
-    admissible = np.all(g_matrix @ candidate - h <= 1e-9)
-    dual_feasible = np.all(multipliers[a_value.size:] >= -1e-7)
-    if admissible and dual_feasible and np.abs(candidate - x).max() < 1e-4:
+
+    def objective(point: np.ndarray) -> float:
+        return 0.5 * float(point @ (hessian @ point))
+
+    # The iterate is optimal to INTERIOR_TOLERANCE, so an admissible point that is
+    # no worse is optimal too, and it satisfies the active rows exactly.
+    admissible = np.all(g_matrix @ candidate - h <= 1e-10)
+    if admissible and objective(candidate) <= objective(x) + 1e-9 * (1.0 + objective(x)):
         return candidate, active
     return x, active
 

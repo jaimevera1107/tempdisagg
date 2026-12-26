@@ -359,6 +359,32 @@ KKT system is solved by LU for the adjustments `y − p`, and residuals are
 computed with all the original rows, dropped ones included
 (`result.constraints`).
 
+### Hierarchies, several totals, inequalities and bounds
+
+`SystemReconciler` solves the general problem, of which a single total is one
+case:
+
+    min Σ_s ‖D_h W_s (y_s − p_s)‖²
+    s.t. C_s y_s = a_s,   l_t ≤ Σ_s w_{s,t} y_{s,t} ≤ u_t,   l ≤ g' y_s ≤ u,   l ≤ y ≤ u.
+
+*Links* `Σ_s w_{s,t} y_{s,t}` cover totals, hierarchies of several levels, crossed
+groupings (`hierarchy_links`) and relations such as numerator ≤ denominator;
+their weights can vary over time. Everything is imposed simultaneously, since
+adjusting levels one after another breaks the previous ones.
+
+If the solution under the equalities already satisfies the inequalities, it is
+the optimum. Otherwise a linear programme (HiGHS) first looks for the point that
+violates them least; a positive violation means that the system has no solution
+and the bounds involved are named. The quadratic programme is solved by a
+primal-dual interior-point method (Mehrotra, 1992) and re-solved exactly on the
+active set, so active bounds hold exactly. `tests/test_inequalities.py` compares
+the optimum with the enumeration of every active set and with SLSQP.
+
+**Joint ratios.** `disaggregate_ratio(..., bounds=(l, u))` adjusts numerator and
+denominator together so that `l·N_t ≤ n_t ≤ u·N_t` and `N_t ≥ 0`, keeping both
+benchmarks. Where `N_t = 0` the ratio is undefined: an error by default, NaN with
+`allow_zero_denominator=True`.
+
 ## 4c. Backtesting
 
 Constrained methods reproduce the targets exactly, so in-sample fit cannot rank
@@ -419,6 +445,7 @@ correct. Observed values of the current series are never modified.
 * Fernández, R. B. (1981). A methodological note on the estimation of time series. *Review of Economics and Statistics* 63(3), 471–476.
 * Goldberger, A. S. (1962). Best linear unbiased prediction in the generalized linear regression model. *JASA* 57(298), 369–375.
 * Litterman, R. B. (1983). A random walk, Markov model for the distribution of time series. *JBES* 1(2), 169–173.
+* Mehrotra, S. (1992). On the implementation of a primal-dual interior point method. *SIAM Journal on Optimization* 2(4), 575–601.
 * Proietti, T. (2006). Temporal disaggregation by state space methods: dynamic regression methods revisited. *Econometrics Journal* 9, 357–372.
 * Quilis, E. M. (2018). Temporal disaggregation of economic time series: the view from the trenches. *Statistica Neerlandica* 72(4), 447–470.
 * Quilis, E. M. (2009). Temporal disaggregation using Matlab (technical note).

@@ -153,6 +153,18 @@ CrossSectionalReconciler("proportional", h=1).reconcile_results(
     {"Antioquia": res_ant, "Bogota": res_bog, ...}, national_monthly)
 ```
 
+Hierarchies, several totals and bounds, imposed at the same time:
+
+```python
+from tempdisagg import SeriesLink, SystemReconciler, hierarchy_links
+
+links = [*hierarchy_links({"north": ["a", "b"], "country": ["north", "c"]}),
+         SeriesLink({"country": 1.0}, value=national_monthly)]
+out = SystemReconciler("proportional", h=1).reconcile_results(results, links, lower=0)
+out.constraints            # every constraint: bounds, residual, retained/redundant/active
+out.adjustment_summary()   # size and distribution of the adjustments per series
+```
+
 ## Two levels of use
 
 ```python

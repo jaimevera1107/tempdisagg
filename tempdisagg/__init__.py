@@ -69,6 +69,13 @@ from tempdisagg.reconciliation.cross_section import (
     CrossSectionalResult,
 )
 from tempdisagg.reconciliation.non_negative import NonNegativeReconciler
+from tempdisagg.reconciliation.system import (
+    SeriesInequality,
+    SeriesLink,
+    SystemReconciler,
+    SystemResult,
+    hierarchy_links,
+)
 from tempdisagg.results import DisaggregationResult
 from tempdisagg.splicing.series_splicer import SeriesSplicer, SplicingMethod, SplicingResult
 
@@ -111,7 +118,12 @@ __all__ = [
     "RhoBoundaryWarning",
     "RhoNotIdentifiedWarning",
     "RhoOptimizerSettings",
+    "SeriesInequality",
+    "SeriesLink",
     "SeriesSplicer",
+    "SystemReconciler",
+    "SystemResult",
+    "hierarchy_links",
     "SingularDesignError",
     "SplicingMethod",
     "SplicingResult",

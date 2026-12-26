@@ -16,8 +16,14 @@ against R. Every major change increases the minor version by 0.1.
   the data; with values far below 1 they could pass unnoticed.
 
 ### Added
-- `CrossSectionalResult.constraints`: every constraint with its value, residual
-  and status (`retained`, `redundant`, `excluded`), and `full_values`.
+- `SystemReconciler`: simultaneous reconciliation with hierarchies of several
+  levels, crossed groupings, several totals, time-varying weights, linear
+  inequalities and bounds (`SeriesLink`, `SeriesInequality`, `hierarchy_links`).
+- `disaggregate_ratio(bounds=...)`: joint adjustment of numerator and
+  denominator that keeps the ratio in its logical range, and
+  `allow_zero_denominator`.
+- `CrossSectionalResult.constraints` (every constraint with its bounds,
+  residual and status), `full_values` and `adjustment_summary()`.
 
 ### Changed
 - `reconcile_results` accepts fits with different conversion rules, since every

@@ -28,7 +28,8 @@ tempdisagg/
 ├── results.py              DisaggregationResult and its statistics objects
 ├── reconciliation/         (on top of core/system.py: labelled rows, sparse QP)
 │   ├── non_negative.py     exact non-negative projection (separable and general)
-│   └── cross_section.py    two-step cross-sectional reconciliation (Di Fonzo-Marini)
+│   ├── system.py           links, hierarchies, inequalities and bounds, simultaneously
+│   └── cross_section.py    one high-frequency total (Di Fonzo-Marini)
 ├── evaluation/
 │   ├── backtest.py         rolling one-step-ahead backtest
 │   ├── revisions.py        real-time revision analysis over vintages
