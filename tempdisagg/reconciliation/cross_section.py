@@ -21,16 +21,28 @@ relative movements and keeps zero estimates fixed), and ``D_h`` the identity
 (``h = 0``, minimal adjustments) or the first difference without initial
 condition (``h = 1``, movement preservation, multivariate Denton-Cholette).
 
-The KKT system is sparse and solved by sparse LU.
+Constraints of fitted models
+----------------------------
+:meth:`CrossSectionalReconciler.reconcile_results` takes the rows ``C_s`` and
+values ``a_s`` from each fit, exactly as they were used in the estimation:
+aggregation weights, partial periods, benchmarks at intermediate frequencies
+and known values included. No row is rebuilt from the conversion rule, and the
+series may have different rules. Artificial padding targets are not information
+and are left out (status ``"excluded"``).
+
+The variables of a series are its output periods plus the completed periods
+that a retained row refers to; a total observed in such a period also applies.
+All periods of the system are returned in ``full_values``.
 
 Consistency
 -----------
-The two constraint sets overlap: for every low-frequency period ``g`` in which
-all series have a target, ``sum_s a_s(g)`` must equal ``C_g z``. A mismatch
-means the inputs contradict each other and raises
-:class:`~tempdisagg.exceptions.InfeasibleConstraintError` with the periods and
-discrepancies. When consistent, one temporal row per such period is redundant
-and is removed before solving.
+The two constraint sets overlap: for an additive system in which all series
+have a target for period ``g``, ``sum_s a_s(g)`` must equal ``C_g z``. Such
+dependencies are not assumed but found numerically on the stacked rows
+(:mod:`tempdisagg.core.system`). Consistent dependent rows are dropped before
+solving; a contradiction raises
+:class:`~tempdisagg.exceptions.InfeasibleConstraintError` with its label and
+both values. Residuals are reported for every original row.
 
 Reference: Di Fonzo, T. and Marini, M. (2011). Simultaneous and two-step
 reconciliation of systems of time series: methodological and practical issues.
@@ -39,21 +51,22 @@ Journal of the Royal Statistical Society C, 60(2), 143-164.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from enum import Enum
 
 import numpy as np
 import pandas as pd
 from scipy import sparse
-from scipy.sparse.linalg import splu
 
-from tempdisagg.core.aggregation import Conversion
-from tempdisagg.exceptions import InfeasibleConstraintError, InputValidationError, NumericalError
+from tempdisagg.core.aggregation import Conversion, _group_weights
+from tempdisagg.core.data import RowKind
+from tempdisagg.core.system import ConstraintRows, solve_adjustment
+from tempdisagg.exceptions import InputValidationError
 from tempdisagg.results import DisaggregationResult
 
-#: Relative tolerance of the consistency check between totals.
-CONSISTENCY_TOLERANCE: float = 1e-8
+#: ``kind`` of the rows ``sum_s y_s = z``.
+TOTAL_KIND: str = "total"
 
 
 class AdjustmentCriterion(str, Enum):
@@ -74,11 +87,20 @@ class CrossSectionalResult:
     preliminary : pd.DataFrame
         Step-one estimates.
     temporal_error : float
-        Largest violation of the series' own low-frequency constraints.
+        Largest violation of the series' own constraints (targets, known values
+        and other rows of the fits).
     contemporaneous_error : float
         Largest violation of ``sum_s y_s = z``.
     redundant_rows : int
-        Temporal rows removed because they are implied by the others.
+        Rows removed because they are implied by the others.
+    constraints : pd.DataFrame
+        One row per constraint: ``series``, ``label``, ``kind`` (``target``,
+        ``constraint``, ``padding`` or ``total``), ``value``, ``residual``
+        (computed with the original coefficients) and ``status`` (``retained``,
+        ``redundant`` or ``excluded``).
+    full_values : pd.DataFrame
+        ``values`` plus the completed periods that take part in a constraint
+        (NaN where a series has no such period).
     """
 
     values: pd.DataFrame
@@ -86,11 +108,27 @@ class CrossSectionalResult:
     temporal_error: float
     contemporaneous_error: float
     redundant_rows: int
+    constraints: pd.DataFrame = field(default_factory=pd.DataFrame, repr=False)
+    full_values: pd.DataFrame = field(default_factory=pd.DataFrame, repr=False)
 
     @property
     def adjustments(self) -> pd.DataFrame:
         """``values - preliminary``."""
         return self.values - self.preliminary
+
+
+@dataclass(frozen=True)
+class _SeriesBlock:
+    """One series of the system: its variables and its own constraint rows."""
+
+    name: object
+    grid: pd.Index
+    preliminary: np.ndarray
+    matrix: np.ndarray
+    values: np.ndarray
+    labels: tuple[str, ...]
+    kinds: tuple[str, ...]
+    excluded: tuple[tuple[str, float], ...] = ()
 
 
 class CrossSectionalReconciler:
@@ -121,21 +159,23 @@ class CrossSectionalReconciler:
     ) -> CrossSectionalResult:
         """Reconcile fitted models with a high-frequency total.
 
-        Uses each result's estimate as preliminary series and its observed
-        targets (with the fit's conversion rule) as temporal constraints.
+        Uses each result's estimate as preliminary series and keeps the
+        constraints it was fitted with: observed targets with their own weights
+        and conversion, and additional constraints such as known values.
+
+        Parameters
+        ----------
+        results : mapping of str to DisaggregationResult
+            All results must return the same high-frequency periods.
+        total : pd.Series
+            High-frequency total, matched by label; missing periods are not
+            constrained.
         """
         if not results:
             raise InputValidationError("At least one result is required.")
-        conversions = {result.data.conversion for result in results.values()}
-        if len(conversions) != 1:
-            raise InputValidationError("All results must share the same conversion.")
-        preliminary = pd.DataFrame({name: r.values for name, r in results.items()})
-        targets = pd.DataFrame({
-            name: pd.Series(r.data.y_low[r.data.target_rows],
-                            index=r.data.low_index[r.data.target_rows])
-            for name, r in results.items()
-        })
-        return self.reconcile(preliminary, targets, total, conversions.pop())
+        output = self._common_output(results)
+        blocks = [self._block_from_result(name, result) for name, result in results.items()]
+        return self._solve(blocks, output, total)
 
     def reconcile(
         self,
@@ -144,7 +184,10 @@ class CrossSectionalReconciler:
         total: pd.Series,
         conversion: Conversion | str = Conversion.SUM,
     ) -> CrossSectionalResult:
-        """Reconcile preliminary estimates.
+        """Reconcile preliminary estimates with targets that follow a common rule.
+
+        For estimates fitted by this package prefer :meth:`reconcile_results`,
+        which also keeps weights and additional constraints.
 
         Parameters
         ----------
@@ -158,55 +201,34 @@ class CrossSectionalReconciler:
             Temporal aggregation rule of the targets.
         """
         rule = Conversion.parse(conversion)
-        prelim, targets, totals = self._validate(preliminary, low_targets, total)
-        n, n_series = prelim.shape
-        index = prelim.index
-        low_freq = targets.index.freq
-        parents = index.asfreq(low_freq)
-
-        temporal_rows, temporal_values, dropped = self._temporal_rows(
-            prelim, targets, totals, parents, rule)
-        observed_total = np.flatnonzero(~np.isnan(totals))
-        contemporaneous = sparse.hstack(
-            [sparse.eye(n, format="csr")[observed_total]] * n_series, format="csr")
-
-        penalty = sparse.block_diag(
-            [self._penalty(prelim.iloc[:, s].to_numpy()) for s in range(n_series)], format="csc")
-        constraints = sparse.vstack([temporal_rows, contemporaneous], format="csc")
-        rhs_constraints = np.concatenate([temporal_values, totals[observed_total]])
-        p = prelim.to_numpy().T.reshape(-1)  # series-major stacking
-
-        scale = penalty.diagonal().mean() if penalty.nnz else 1.0
-        penalty = penalty / scale
-        m = constraints.shape[0]
-        kkt = sparse.bmat([[penalty, constraints.T], [constraints, None]], format="csc")
-        rhs = np.concatenate([penalty @ p, rhs_constraints])
-        try:
-            solution = splu(kkt).solve(rhs)
-        except RuntimeError as exc:
-            raise NumericalError(
-                "The reconciliation system is singular (constraints do not identify the "
-                "adjustments; with h=1 each series needs at least one temporal target)."
-            ) from exc
-        y = solution[: n * n_series]
-        if not np.all(np.isfinite(y)) or m == 0:
-            raise NumericalError("The reconciliation produced non-finite values.")
-
-        values = pd.DataFrame(y.reshape(n_series, n).T, index=index, columns=prelim.columns)
-        temporal_error = self._temporal_error(values, targets, parents, rule)
-        sums = values.to_numpy().sum(axis=1)
-        contemporaneous_error = float(np.max(np.abs(sums[observed_total]
-                                                    - totals[observed_total]))) \
-            if observed_total.size else 0.0
-        return CrossSectionalResult(values, prelim, temporal_error, contemporaneous_error,
-                                    dropped)
+        prelim, targets = self._validate(preliminary, low_targets, total)
+        parents = prelim.index.asfreq(targets.index.freq)
+        n = len(prelim)
+        operator, periods = [], []
+        for period in targets.index:
+            members = np.flatnonzero(parents == period)
+            if members.size:
+                row = np.zeros(n)
+                row[members] = _group_weights(members.size, rule)
+                operator.append(row)
+                periods.append(period)
+        matrix = np.vstack(operator) if operator else np.empty((0, n))
+        blocks = []
+        for name in prelim.columns:
+            values = targets.loc[periods, name].to_numpy(dtype=float)
+            known = ~np.isnan(values)
+            labels = tuple(str(p) for p, k in zip(periods, known, strict=True) if k)
+            blocks.append(_SeriesBlock(name, prelim.index, prelim[name].to_numpy(),
+                                       matrix[known], values[known], labels,
+                                       (RowKind.TARGET.value,) * len(labels)))
+        return self._solve(blocks, prelim.index, total)
 
     # ------------------------------------------------------------------
-    # Building blocks
+    # Inputs
     # ------------------------------------------------------------------
     @staticmethod
     def _validate(preliminary: pd.DataFrame, low_targets: pd.DataFrame, total: pd.Series
-                  ) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray]:
+                  ) -> tuple[pd.DataFrame, pd.DataFrame]:
         for name, obj in (("preliminary", preliminary), ("low_targets", low_targets),
                           ("total", total)):
             if not isinstance(obj.index, pd.PeriodIndex):
@@ -214,13 +236,82 @@ class CrossSectionalReconciler:
         if list(preliminary.columns) != list(low_targets.columns):
             raise InputValidationError("preliminary and low_targets must have the same columns.")
         prelim = preliminary.astype(float)
-        if prelim.isna().any().any() or not np.all(np.isfinite(prelim.to_numpy())):
+        if not np.all(np.isfinite(prelim.to_numpy())):
             raise InputValidationError("preliminary estimates must be finite.")
-        totals = total.reindex(prelim.index).to_numpy(dtype=float)
-        targets = low_targets.astype(float)
-        return prelim, targets, totals
+        return prelim, low_targets.astype(float)
 
-    def _penalty(self, p: np.ndarray) -> sparse.csr_matrix:
+    @staticmethod
+    def _common_output(results: Mapping[str, DisaggregationResult]) -> pd.Index:
+        """High-frequency periods returned by every result."""
+        reference_name, reference = next(iter(results.items()))
+        output = reference.values.index
+        for name, result in results.items():
+            different = output.symmetric_difference(result.values.index)
+            if len(different):
+                raise InputValidationError(
+                    "All results must return the same high-frequency periods; "
+                    f"'{reference_name}' and '{name}' differ in {len(different)}, e.g. "
+                    f"{', '.join(str(x) for x in different[:5])}. Fit them on a common sample.")
+        return output
+
+    @staticmethod
+    def _block_from_result(name: str, result: DisaggregationResult) -> _SeriesBlock:
+        """Take the rows of the fit, restricted to the periods they involve."""
+        data = result.data
+        kept = np.asarray(data.row_kind != RowKind.PADDING.value)
+        involved = ~data.artificial_high | np.any(data.aggregation_matrix[kept] != 0, axis=0)
+        first, last = np.flatnonzero(involved)[[0, -1]]
+        window = slice(first, last + 1)  # contiguous, as differences require
+        labels = [str(label) for label in data.low_index]
+        return _SeriesBlock(
+            name=name,
+            grid=data.high_index[window],
+            preliminary=result.full_values.to_numpy(dtype=float)[window],
+            matrix=data.aggregation_matrix[kept][:, window],
+            values=data.y_low[kept],
+            labels=tuple(label for label, k in zip(labels, kept, strict=True) if k),
+            kinds=tuple(str(kind) for kind in data.row_kind[kept]),
+            excluded=tuple((labels[i], float(data.y_low[i])) for i in np.flatnonzero(~kept)),
+        )
+
+    # ------------------------------------------------------------------
+    # System
+    # ------------------------------------------------------------------
+    def _solve(self, blocks: Sequence[_SeriesBlock], output: pd.Index, total: pd.Series
+               ) -> CrossSectionalResult:
+        offsets = np.concatenate([[0], np.cumsum([len(b.grid) for b in blocks])])
+        p = np.concatenate([b.preliminary for b in blocks])
+        rows = ConstraintRows.stack([
+            self._total_rows(blocks, offsets, total), self._own_rows(blocks)])
+        operators = [self._difference(b.preliminary) for b in blocks]
+        operator = sparse.block_diag(operators, format="csr")
+        solution = solve_adjustment(
+            p, operator.T @ operator, rows,
+            scale=np.abs(p) if self.criterion is AdjustmentCriterion.PROPORTIONAL else None,
+            null_space=self._null_space(blocks))
+
+        def frame(vector: np.ndarray) -> pd.DataFrame:
+            return pd.DataFrame({
+                b.name: pd.Series(vector[offsets[s]:offsets[s + 1]], index=b.grid)
+                for s, b in enumerate(blocks)})
+
+        full = frame(solution.values)
+        table = self._constraint_table(blocks, rows, solution.values, solution.redundant)
+        errors = table["residual"].abs()
+        is_total = table["kind"] == TOTAL_KIND
+        return CrossSectionalResult(
+            values=full.reindex(output),
+            preliminary=frame(p).reindex(output),
+            temporal_error=float(errors[~is_total & (table["status"] != "excluded")].max())
+            if (~is_total).any() else 0.0,
+            contemporaneous_error=float(errors[is_total].max()) if is_total.any() else 0.0,
+            redundant_rows=int(solution.redundant.sum()),
+            constraints=table,
+            full_values=full,
+        )
+
+    def _difference(self, p: np.ndarray) -> sparse.csr_matrix:
+        """``D_h W`` for one series."""
         n = p.size
         operator = sparse.eye(n, format="csr")
         if self.h == 1:
@@ -231,71 +322,59 @@ class CrossSectionalReconciler:
                     "The proportional criterion requires non-zero preliminary estimates; "
                     "use criterion='additive'.")
             operator = operator @ sparse.diags(1.0 / p)
-        return (operator.T @ operator).tocsr()
+        return sparse.csr_matrix(operator)
+
+    def _null_space(self, blocks: Sequence[_SeriesBlock]) -> sparse.spmatrix | None:
+        """Return the adjustments not penalised: one level per series if h=1."""
+        if self.h == 0:
+            return None
+        proportional = self.criterion is AdjustmentCriterion.PROPORTIONAL
+        return sparse.block_diag([
+            (b.preliminary if proportional else np.ones(b.preliminary.size)).reshape(-1, 1)
+            for b in blocks], format="csr")
 
     @staticmethod
-    def _row_weights(members: np.ndarray, rule: Conversion) -> np.ndarray:
-        weights = np.zeros(members.size)
-        if rule is Conversion.SUM:
-            weights[:] = 1.0
-        elif rule is Conversion.AVERAGE:
-            weights[:] = 1.0 / members.size
-        elif rule is Conversion.FIRST:
-            weights[0] = 1.0
-        else:
-            weights[-1] = 1.0
-        return weights
+    def _total_rows(blocks: Sequence[_SeriesBlock], offsets: np.ndarray, total: pd.Series
+                    ) -> ConstraintRows:
+        """Build ``sum_s y_s = z`` for observed totals in periods all series have."""
+        observed = total.astype(float).dropna()
+        if not observed.index.is_unique:
+            raise InputValidationError("total must have unique labels.")
+        if not np.all(np.isfinite(observed.to_numpy())):
+            raise InputValidationError("total contains infinite values.")
+        positions = np.vstack([b.grid.get_indexer(observed.index) for b in blocks])
+        shared = np.all(positions >= 0, axis=0)
+        columns = (positions[:, shared] + offsets[:-1, None]).T
+        m = columns.shape[0]
+        matrix = sparse.csr_matrix(
+            (np.ones(columns.size), columns.ravel(),
+             np.arange(m + 1) * len(blocks)), shape=(m, offsets[-1]))
+        labels = [f"total[{label}]" for label in observed.index[shared]]
+        return ConstraintRows.equalities(matrix, observed.to_numpy()[shared], labels,
+                                         [TOTAL_KIND] * m)
 
-    def _temporal_rows(self, prelim: pd.DataFrame, targets: pd.DataFrame, totals: np.ndarray,
-                       parents: pd.PeriodIndex, rule: Conversion
-                       ) -> tuple[sparse.csr_matrix, np.ndarray, int]:
-        n, n_series = prelim.shape
-        rows, cols, data, values = [], [], [], []
-        row_count = dropped = 0
-        mismatches = []
-        for period in targets.index:
-            members = np.flatnonzero(parents == period)
-            if members.size == 0:
-                continue
-            column_targets = targets.loc[period].to_numpy()
-            all_observed = np.all(~np.isnan(column_targets))
-            weights = self._row_weights(members, rule)
-            redundant_series = None
-            if all_observed and np.all(~np.isnan(totals[members])):
-                implied = float(weights @ totals[members])
-                declared = float(np.sum(column_targets))
-                scale = max(1.0, abs(implied), abs(declared))
-                if abs(implied - declared) > CONSISTENCY_TOLERANCE * scale:
-                    mismatches.append(f"{period}: series sum {declared:.10g} vs total "
-                                      f"{implied:.10g}")
-                redundant_series = n_series - 1  # implied by the others and the total
-            for s in range(n_series):
-                if np.isnan(column_targets[s]) or s == redundant_series:
-                    dropped += int(s == redundant_series)
-                    continue
-                rows.extend([row_count] * members.size)
-                cols.extend((s * n + members).tolist())
-                data.extend(weights.tolist())
-                values.append(column_targets[s])
-                row_count += 1
-        if mismatches:
-            raise InfeasibleConstraintError(
-                "The series' low-frequency targets do not add up to the total: "
-                + "; ".join(mismatches[:5]))
-        matrix = sparse.csr_matrix((data, (rows, cols)), shape=(row_count, n * n_series))
-        return matrix, np.asarray(values, dtype=float), dropped
+    @staticmethod
+    def _own_rows(blocks: Sequence[_SeriesBlock]) -> ConstraintRows:
+        """Block-diagonal rows ``C_s y_s = a_s``."""
+        return ConstraintRows.equalities(
+            sparse.block_diag([sparse.csr_matrix(b.matrix) for b in blocks], format="csr"),
+            np.concatenate([b.values for b in blocks]),
+            [f"{b.name}: {label}" for b in blocks for label in b.labels],
+            [kind for b in blocks for kind in b.kinds])
 
-    def _temporal_error(self, values: pd.DataFrame, targets: pd.DataFrame,
-                        parents: pd.PeriodIndex, rule: Conversion) -> float:
-        worst = 0.0
-        for period in targets.index:
-            members = np.flatnonzero(parents == period)
-            if members.size == 0:
-                continue
-            weights = self._row_weights(members, rule)
-            for column in values.columns:
-                target = targets.loc[period, column]
-                if not np.isnan(target):
-                    worst = max(worst, abs(float(weights @ values[column].to_numpy()[members])
-                                           - float(target)))
-        return worst
+    @staticmethod
+    def _constraint_table(blocks: Sequence[_SeriesBlock], rows: ConstraintRows, y: np.ndarray,
+                          redundant: np.ndarray) -> pd.DataFrame:
+        n_total = rows.kinds.count(TOTAL_KIND)
+        series = [None] * n_total + [b.name for b in blocks for _ in b.labels]
+        table = pd.DataFrame({
+            "series": pd.Series(series, dtype=object), "label": rows.labels, "kind": rows.kinds,
+            "value": rows.lower, "residual": rows.residuals(y),
+            "status": np.where(redundant, "redundant", "retained")})
+        excluded = [
+            {"series": b.name, "label": f"{b.name}: {label}", "kind": RowKind.PADDING.value,
+             "value": value, "residual": np.nan, "status": "excluded"}
+            for b in blocks for label, value in b.excluded]
+        if excluded:
+            table = pd.concat([table, pd.DataFrame(excluded)], ignore_index=True)
+        return table

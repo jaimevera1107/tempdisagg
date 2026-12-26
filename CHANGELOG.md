@@ -5,6 +5,25 @@ against R. Every major change increases the minor version by 0.1.
 
 ## Unreleased
 
+### Fixed
+- `CrossSectionalReconciler.reconcile_results` rebuilt the temporal constraints
+  from the conversion rule. It rejected feasible systems whose fits had
+  additional constraints (`known_values`, `aggregate_constraints`) and replaced
+  aggregation weights by simple averages. It now uses the rows of each fit.
+- `CrossSectionalReconciler` called some feasible systems singular when the total
+  was observed only in the periods that a `first`/`last` target weights.
+- Contradictions between targets and total are detected relative to the size of
+  the data; with values far below 1 they could pass unnoticed.
+
+### Added
+- `CrossSectionalResult.constraints`: every constraint with its value, residual
+  and status (`retained`, `redundant`, `excluded`), and `full_values`.
+
+### Changed
+- `reconcile_results` accepts fits with different conversion rules, since every
+  row carries its own coefficients. Results that return different
+  high-frequency periods raise an error that lists the differences.
+
 ## 0.6.6 — 2026-11-18
 
 ### Fixed

@@ -337,11 +337,27 @@ of Di Fonzo and Marini (2011), the reconciled system solves
 
 with `p_s` the step-one estimates, `W_s = I` (additive) or `diag(1/p_s)`
 (proportional) and `D_h = I` (`h = 0`, minimal adjustments) or the first
-difference without initial condition (`h = 1`, movement preservation). The
-constraint sets overlap: in every period where all series have targets,
-`Σ_s a_s(g)` must equal `C_g z`. A mismatch raises `InfeasibleConstraintError`
-listing the periods; otherwise one temporal row per such period is redundant
-and removed. The sparse KKT system is solved by LU.
+difference without initial condition (`h = 1`, movement preservation).
+
+**Rows of the fits.** `reconcile_results` takes `C_s` and `a_s` from each fit as
+they were used in the estimation: aggregation weights, partial periods,
+intermediate benchmarks and known values. No row is rebuilt from the conversion
+rule, and series may follow different rules. Padding targets are artificial and
+are left out. The variables of a series are its output periods plus the
+completed periods its rows refer to; a total observed in a completed period
+applies there too, and `full_values` returns those periods.
+
+**Redundancy and contradictions.** The constraint sets overlap. With equal
+operators and targets for all series, `Σ_s a_s(g)` must equal `C_g z`; with
+weights or known values the dependency takes other forms. It is therefore found
+numerically on the stacked rows, by Gram-Schmidt with reorthogonalisation
+within each connected component of the constraint graph (totals first). A
+dependent row must carry the implied value, up to `1e-8` relative to the size
+of its terms (so the test does not depend on units); otherwise
+`InfeasibleConstraintError` names the row and both values. The remaining sparse
+KKT system is solved by LU for the adjustments `y − p`, and residuals are
+computed with all the original rows, dropped ones included
+(`result.constraints`).
 
 ## 4c. Backtesting
 

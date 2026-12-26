@@ -26,7 +26,7 @@ tempdisagg/
 ├── methods.py              method specifications (configuration) and R presets
 ├── model.py                TemporalDisaggregator, disaggregate(), result assembly
 ├── results.py              DisaggregationResult and its statistics objects
-├── reconciliation/
+├── reconciliation/         (on top of core/system.py: labelled rows, sparse QP)
 │   ├── non_negative.py     exact non-negative projection (separable and general)
 │   └── cross_section.py    two-step cross-sectional reconciliation (Di Fonzo-Marini)
 ├── evaluation/
