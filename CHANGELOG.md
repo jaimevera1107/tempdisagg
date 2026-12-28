@@ -5,6 +5,8 @@ against R. Every major change increases the minor version by 0.1.
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-27
+
 ### Fixed
 - `CrossSectionalReconciler.reconcile_results` rebuilt the temporal constraints
   from the conversion rule. It rejected feasible systems whose fits had
