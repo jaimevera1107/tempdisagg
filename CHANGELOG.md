@@ -5,6 +5,43 @@ against R. Every major change increases the minor version by 0.1.
 
 ## Unreleased
 
+### Fixed
+- `CrossSectionalReconciler.reconcile_results` rebuilt the temporal constraints
+  from the conversion rule. It rejected feasible systems whose fits had
+  additional constraints (`known_values`, `aggregate_constraints`) and replaced
+  aggregation weights by simple averages. It now uses the rows of each fit.
+- `CrossSectionalReconciler` called some feasible systems singular when the total
+  was observed only in the periods that a `first`/`last` target weights.
+- Contradictions between targets and total are detected relative to the size of
+  the data; with values far below 1 they could pass unnoticed.
+
+### Added
+- `interpolation` method: linear, monotone or cubic curve through the targets
+  with an aggregation correction, for stocks and flows without indicators.
+- `DisaggregationData.aggregation_table()`: every cell of the aggregation matrix
+  with its target, period, weight and origin.
+- `VintageSeries` and `real_time_evaluation`: estimates with the data published by
+  each date; revisions split into revised inputs and new observations.
+- `parametric_bootstrap` (prediction error with ρ re-estimated), `reconcile_draws`
+  (uncertainty after reconciliation) and `SelectionRule`.
+- `tempdisagg.advanced`: `StateSpaceDisaggregator` (Kalman filter and smoother,
+  exact or noisy benchmarks), `BayesianDisaggregator` (hierarchical model,
+  coherent posterior trajectories), `RegularizedRegression` (ridge, lasso,
+  elastic net) and `KernelHybrid` (non-linear, coherent projection).
+- `SystemReconciler`: simultaneous reconciliation with hierarchies of several
+  levels, crossed groupings, several totals, time-varying weights, linear
+  inequalities and bounds (`SeriesLink`, `SeriesInequality`, `hierarchy_links`).
+- `disaggregate_ratio(bounds=...)`: joint adjustment of numerator and
+  denominator that keeps the ratio in its logical range, and
+  `allow_zero_denominator`.
+- `CrossSectionalResult.constraints` (every constraint with its bounds,
+  residual and status), `full_values` and `adjustment_summary()`.
+
+### Changed
+- `reconcile_results` accepts fits with different conversion rules, since every
+  row carries its own coefficients. Results that return different
+  high-frequency periods raise an error that lists the differences.
+
 ## 0.6.6 — 2026-11-18
 
 ### Fixed

@@ -223,6 +223,19 @@ admissible optima within `χ²₁(0.95)/2 ≈ 1.92` log-likelihood units of the 
 one (5 % in RSS for `minrss`), i.e. not distinguishable by a likelihood-ratio
 test.
 
+### 2.5b Uncertainty when ρ is estimated
+
+The standard errors of §2.7 are conditional on ρ. `parametric_bootstrap`
+simulates complete series from the fitted model, aggregates them, refits the
+same specification (ρ included) and records the error against the simulated
+truth. Intervals use studentised errors, so with a fixed ρ they equal the
+Student-t intervals. If the estimate of ρ is truncated at zero, most draws are
+too, and the bootstrap understates its variability. In a pilot
+(60 replications, 20 years of quarters, true residual AR(1) with ρ = 0.6) the
+95 % conditional interval of Litterman covered 81 % and the bootstrap 94 %; for
+Chow–Lin both were close to 95 %. `reconcile_draws` carries
+the draws of several series through a reconciliation.
+
 ### 2.6 Dynamic Chow-Lin (Santos Silva and Cardoso, 2001) — experimental
 
     y_t = ρ y_{t−1} + x_t' b + e_t,   e_t white noise.
@@ -306,6 +319,46 @@ Lisman (1967): the smoothest series compatible with the totals.
 **Uniform** distributes `y_l` evenly: `ŷ = C'(CC')⁻¹ y_l`, defined for `sum`
 and `average` only and never extrapolated.
 
+### 3a. Interpolation without indicators
+
+`interpolation` turns each target into a point: its level per sub-period at the
+centre of the periods it covers. A curve through the points (linear, monotone
+cubic or natural spline) gives a preliminary profile. Stocks (`first`, `last`)
+already match. For flows and averages the discrepancy is removed with additive
+Denton–Cholette on the profile (`correction="smooth"`) or by spreading it evenly
+(`"uniform"`). A straight line is recovered exactly under every rule.
+
+`result.data.aggregation_table()` lists every cell of `C`: target, kind of row,
+period, weight and whether the period was observed or added.
+
+## 3b. Model-based alternatives (`tempdisagg.advanced`)
+
+None of these models is in the R package; each is validated against an
+independent reference in `tests/test_advanced.py`. Module docstrings give the
+full formulation.
+
+* **State space** (`StateSpaceDisaggregator`): local level or local linear trend,
+  regressors and irregular. The low-frequency values observe cumulators that are
+  part of the state; overlapping rows use separate cumulators, so weights,
+  intermediate benchmarks and known values are exact. Benchmarks can be exact or
+  noisy (`benchmark_variance`). Initial effects and coefficients are diffuse. With
+  no irregular component the local level is Fernández.
+* **Bayes** (`BayesianDisaggregator`): AR(1) residuals, coefficients shrunk by a
+  common unknown scale, exact or noisy benchmarks. The hyperparameters are
+  integrated on a grid and draws are independent, so there is no chain to
+  diagnose; `diagnostics()` reports the mass on the edges of the grid. With exact
+  benchmarks every trajectory is coherent.
+* **Regularisation** (`RegularizedRegression`): ridge, lasso or elastic net on the
+  aggregated design, usable with more indicators than benchmarks. The lasso path
+  is computed exactly. A vanishing penalty gives Chow-Lin.
+* **Kernel hybrid** (`KernelHybrid`): non-linear function of the indicators trained
+  on the aggregate loss, plus the coherent distribution of the residual. It
+  reverts to the mean outside the training range: do not use it to extrapolate
+  trends.
+
+Penalties, kernel widths and `rho` are chosen by rolling origin; nothing dated
+after an origin, standardisation included, enters its prediction.
+
 ## 4. Non-negative reconciliation
 
 *Separable case* — see below. *General case* (overlapping constraint rows,
@@ -337,11 +390,53 @@ of Di Fonzo and Marini (2011), the reconciled system solves
 
 with `p_s` the step-one estimates, `W_s = I` (additive) or `diag(1/p_s)`
 (proportional) and `D_h = I` (`h = 0`, minimal adjustments) or the first
-difference without initial condition (`h = 1`, movement preservation). The
-constraint sets overlap: in every period where all series have targets,
-`Σ_s a_s(g)` must equal `C_g z`. A mismatch raises `InfeasibleConstraintError`
-listing the periods; otherwise one temporal row per such period is redundant
-and removed. The sparse KKT system is solved by LU.
+difference without initial condition (`h = 1`, movement preservation).
+
+**Rows of the fits.** `reconcile_results` takes `C_s` and `a_s` from each fit as
+they were used in the estimation: aggregation weights, partial periods,
+intermediate benchmarks and known values. No row is rebuilt from the conversion
+rule, and series may follow different rules. Padding targets are artificial and
+are left out. The variables of a series are its output periods plus the
+completed periods its rows refer to; a total observed in a completed period
+applies there too, and `full_values` returns those periods.
+
+**Redundancy and contradictions.** The constraint sets overlap. With equal
+operators and targets for all series, `Σ_s a_s(g)` must equal `C_g z`; with
+weights or known values the dependency takes other forms. It is therefore found
+numerically on the stacked rows, by Gram-Schmidt with reorthogonalisation
+within each connected component of the constraint graph (totals first). A
+dependent row must carry the implied value, up to `1e-8` relative to the size
+of its terms (so the test does not depend on units); otherwise
+`InfeasibleConstraintError` names the row and both values. The remaining sparse
+KKT system is solved by LU for the adjustments `y − p`, and residuals are
+computed with all the original rows, dropped ones included
+(`result.constraints`).
+
+### Hierarchies, several totals, inequalities and bounds
+
+`SystemReconciler` solves the general problem, of which a single total is one
+case:
+
+    min Σ_s ‖D_h W_s (y_s − p_s)‖²
+    s.t. C_s y_s = a_s,   l_t ≤ Σ_s w_{s,t} y_{s,t} ≤ u_t,   l ≤ g' y_s ≤ u,   l ≤ y ≤ u.
+
+*Links* `Σ_s w_{s,t} y_{s,t}` cover totals, hierarchies of several levels, crossed
+groupings (`hierarchy_links`) and relations such as numerator ≤ denominator;
+their weights can vary over time. Everything is imposed simultaneously, since
+adjusting levels one after another breaks the previous ones.
+
+If the solution under the equalities already satisfies the inequalities, it is
+the optimum. Otherwise a linear programme (HiGHS) first looks for the point that
+violates them least; a positive violation means that the system has no solution
+and the bounds involved are named. The quadratic programme is solved by a
+primal-dual interior-point method (Mehrotra, 1992) and re-solved exactly on the
+active set, so active bounds hold exactly. `tests/test_inequalities.py` compares
+the optimum with the enumeration of every active set and with SLSQP.
+
+**Joint ratios.** `disaggregate_ratio(..., bounds=(l, u))` adjusts numerator and
+denominator together so that `l·N_t ≤ n_t ≤ u·N_t` and `N_t ≥ 0`, keeping both
+benchmarks. Where `N_t = 0` the ratio is undefined: an error by default, NaN with
+`allow_zero_denominator=True`.
 
 ## 4c. Backtesting
 
@@ -376,6 +471,19 @@ estimate is measured. On swisspharma, Denton revises least, Chow-Lin,
 Fernández and Litterman are intermediate and the dynamic models revise most,
 as in Quilis' Table 5.
 
+### Dated vintages
+
+`revision_analysis` cuts one final series. `real_time_evaluation` uses the
+figures published by each date (`VintageSeries`) and splits every revision with
+an intermediate fit: *inputs* (the earlier periods with their revised figures)
+and *news* (the periods published since). It also records the prediction of the
+aggregates that were unpublished at each origin, against their first and latest
+value. `VintageSeries.from_final` applies a publication lag to a final series;
+its results are flagged `pseudo=True`, since they contain no input revisions.
+
+`SelectionRule` fixes the choice before seeing the errors: the first candidate
+in order of preference whose metric is within a tolerance of the best.
+
 ## 5. Splicing
 
 Legacy series `o_t`, current series `c_t`, overlap `O`:
@@ -403,6 +511,7 @@ correct. Observed values of the current series are never modified.
 * Fernández, R. B. (1981). A methodological note on the estimation of time series. *Review of Economics and Statistics* 63(3), 471–476.
 * Goldberger, A. S. (1962). Best linear unbiased prediction in the generalized linear regression model. *JASA* 57(298), 369–375.
 * Litterman, R. B. (1983). A random walk, Markov model for the distribution of time series. *JBES* 1(2), 169–173.
+* Mehrotra, S. (1992). On the implementation of a primal-dual interior point method. *SIAM Journal on Optimization* 2(4), 575–601.
 * Proietti, T. (2006). Temporal disaggregation by state space methods: dynamic regression methods revisited. *Econometrics Journal* 9, 357–372.
 * Quilis, E. M. (2018). Temporal disaggregation of economic time series: the view from the trenches. *Statistica Neerlandica* 72(4), 447–470.
 * Quilis, E. M. (2009). Temporal disaggregation using Matlab (technical note).

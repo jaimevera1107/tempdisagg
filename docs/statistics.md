@@ -110,6 +110,16 @@ the level revision in % and the change revision), `extrapolation`, `failures`
 and `summary()` (`n_vintages`, `change_units`, `MAR_level`, `MAR_change`,
 `MAR_level_latest`, `MAR_change_latest`, `max_level`, sorted by `MAR_change`).
 
+`RealTimeResult`: `estimates` (periods by origin), `revisions` (`previous`,
+`current`, `inputs`, `news`, `total`), `predictions` (aggregates unpublished at
+each origin, with their first and latest value), `samples`, `failures`, `pseudo`
+and `summary()`.
+
+`BootstrapResult`: `errors`, `studentised`, `rho`, `failures`, `std_error`,
+`interval(level)` and `draws()`.
+
+`Selection`: `chosen`, `reason` and `table`.
+
 `CommonFactorTest`: `restriction` (`β₁ + ρ̂ β₀` per indicator),
 `standard_errors`, `f_statistic`, `p_value`, `df_numerator`,
 `df_denominator`, `rho` and `summary()`.

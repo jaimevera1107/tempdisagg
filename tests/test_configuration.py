@@ -28,7 +28,8 @@ from tempdisagg import (
 from tests.conftest import make_quarterly_problem
 
 REGRESSION_PRESETS = [name for name in available_methods()
-                      if name not in ("denton", "denton-cholette", "uniform")]
+                      if name not in ("denton", "denton-cholette", "uniform",
+                                      "interpolation")]
 
 
 @pytest.mark.parametrize("name", available_methods())

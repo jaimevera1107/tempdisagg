@@ -22,17 +22,26 @@ tempdisagg/
 │   ├── extension.py        interpolation and edge extension of series
 │   └── grid.py             GridBuilder: complete grid, padding, constraints
 ├── benchmarking/
-│   └── denton.py           Denton / Denton-Cholette (sparse KKT), uniform
+│   ├── denton.py           Denton / Denton-Cholette (sparse KKT), uniform
+│   └── interpolation.py    curve through the targets plus aggregation correction
 ├── methods.py              method specifications (configuration) and R presets
 ├── model.py                TemporalDisaggregator, disaggregate(), result assembly
 ├── results.py              DisaggregationResult and its statistics objects
-├── reconciliation/
+├── reconciliation/         (on top of core/system.py: labelled rows, sparse QP)
 │   ├── non_negative.py     exact non-negative projection (separable and general)
-│   └── cross_section.py    two-step cross-sectional reconciliation (Di Fonzo-Marini)
+│   ├── system.py           links, hierarchies, inequalities and bounds, simultaneously
+│   └── cross_section.py    one high-frequency total (Di Fonzo-Marini)
+├── advanced/
+│   ├── state_space.py      structural model: Kalman filter and smoother
+│   ├── bayes.py            hierarchical Gaussian model, coherent posterior paths
+│   └── regularized.py      ridge, lasso, elastic net and kernel hybrid
 ├── evaluation/
 │   ├── backtest.py         rolling one-step-ahead backtest
 │   ├── revisions.py        real-time revision analysis over vintages
 │   ├── conformity.py       estimate vs indicator: correlations and volatility
+│   ├── vintages.py         dated vintages: real-time estimates, input revisions vs news
+│   ├── uncertainty.py      parametric bootstrap; draws through a reconciliation
+│   ├── selection.py        pre-specified selection rule
 │   └── specification.py    common-factor test (Proietti vs Chow-Lin)
 ├── ratios.py               ratio of totals via numerator and denominator
 ├── indicators.py           level_shift and impulse dummies

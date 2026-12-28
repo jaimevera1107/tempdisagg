@@ -180,8 +180,8 @@ class TemporalDisaggregator:
         if data.conversion is not self.conversion:
             raise InputValidationError("data was aligned with a different conversion.")
         if getattr(self.method, "family", "") == "benchmarking" and data.has_indicators \
-                and self.method.name == "uniform":
-            warnings.warn("The uniform method ignores the indicators.",
+                and self.method.name in ("uniform", "interpolation"):
+            warnings.warn(f"The {self.method.name} method ignores the indicators.",
                           IneffectiveParameterWarning, stacklevel=3)
         output = self._estimator.disaggregate(data)
         if output.gls is not None and data.artificial_low.any():

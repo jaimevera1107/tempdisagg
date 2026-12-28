@@ -34,6 +34,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -53,11 +54,13 @@ class Candidate:
     Parameters
     ----------
     model : TemporalDisaggregator
+        Or any object with ``conversion`` and ``fit(y_low, indicators, high_freq)``,
+        such as the models of :mod:`tempdisagg.advanced`.
     indicators : pd.Series or pd.DataFrame, optional
         Must cover the held-out periods (otherwise they cannot be predicted).
     """
 
-    model: TemporalDisaggregator
+    model: TemporalDisaggregator | Any
     indicators: pd.Series | pd.DataFrame | None = None
 
 
