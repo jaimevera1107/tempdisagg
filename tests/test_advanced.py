@@ -84,7 +84,9 @@ def test_smoother_equals_gaussian_conditioning(trend: str, noisy: bool, extra: b
     mean, se, loglik, d = _dense_structural(
         result.data, (0.4, fixed.get("slope", 0.0), 0.2), noise, trend == "linear")
     np.testing.assert_allclose(result.values, mean, rtol=1e-8)
-    np.testing.assert_allclose(result.standard_errors, se, atol=1e-5)
+    # Variances, not standard errors: where a period is known the dense formula leaves
+    # rounding of about 1e-9, whose square root would depend on the processor.
+    np.testing.assert_allclose(result.standard_errors ** 2, se ** 2, rtol=1e-6, atol=1e-7)
     np.testing.assert_allclose(result.effects["estimate"], d, rtol=1e-6)
     assert result.log_likelihood == pytest.approx(loglik, rel=1e-8)
     exact = result.benchmark_residuals[noise == 0]
