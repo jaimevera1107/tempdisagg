@@ -112,7 +112,7 @@ def _as_grid(value: float | Sequence[float] | None, default: Sequence[float], na
              valid) -> tuple[float, ...]:
     if value is None:
         grid = tuple(default)
-    elif np.isscalar(value):
+    elif isinstance(value, (int, float, np.integer, np.floating)):
         grid = (float(value),)
     else:
         grid = tuple(float(v) for v in value)
